@@ -65,13 +65,13 @@ class _BackupPageState extends State<BackupPage> {
       backup = await _service.preview(await file.readAsBytes());
     }
     if (!mounted) return;
-    final range = backup.count == 0 ? '无账单' : '${_date(backup.first)} 至 ${_date(backup.last)}';
+      final range = backup.count == 0 ? '无支出' : '支出日期 ${_date(backup.first)} 至 ${_date(backup.last)}';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('替换当前账本？'),
         content: Text(
-          '${backup.count} 笔账单 · ${backup.subscriptions} 项订阅\n$range\n\n'
+            '${backup.count} 笔支出 · ${backup.subscriptions} 项订阅\n${backup.movements} 条本机收支与账户记录\n$range\n\n'
           '当前账本和预算设置将被覆盖。应用会在本机保留替换前的账本，仅保留最近一份。AI 配置不变。',
         ),
         actions: [
@@ -134,7 +134,7 @@ class _BackupPageState extends State<BackupPage> {
                 ),
               ),
               const Text(
-                '备份包含账单、分类、分类记忆、预算和订阅，不含 AI 配置和密钥。JSON 文件未经加密，请妥善保管。',
+                '备份包含支出、本机收支与账户记录、分类、分类记忆、预算和订阅，不含 AI 配置和密钥。JSON 文件未经加密，请妥善保管。',
                 style: TextStyle(fontSize: 13, color: FinnyColors.ink2, height: 1.6),
               ),
               if (_busy) const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),

@@ -9,12 +9,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../core/budget_calc.dart';
 import '../data/database.dart';
+import '../data/cash_repository.dart';
 import '../data/subscription_model.dart';
 import '../state/app_state.dart';
 import 'settings_store.dart';
 
 // 导入时严格使用本机表名和列定义，备份中的字段不能作为任意 SQL 标识符。
-const _tables = ['categories', 'transactions', 'learned', 'budget_changes', 'subscriptions'];
+const _tables = ['categories', 'transactions', 'learned', 'budget_changes', 'subscriptions', 'cash_movements'];
 const _format = 'finny-2';
 const _syncTables = {'categories', 'transactions', 'subscriptions'};
 final _invalidIdChar = RegExp(r'[\s\x00-\x1f\x7f]');
@@ -28,6 +29,7 @@ class LedgerBackup {
   final DateTime? first;
   final DateTime? last;
   int get count => _data['transactions']!.length;
+  int get movements => _data['cash_movements']!.length;
   int get subscriptions => _data['subscriptions']!.length;
 }
 
@@ -95,7 +97,7 @@ class BackupService {
     final maxDue = DateTime(20000).millisecondsSinceEpoch;
     DateTime? first, last;
     for (final table in _tables) {
-      final rows = doc[table];
+      final rows = table == 'cash_movements' && !doc.containsKey(table) ? [] : doc[table];
       if (rows is! List) throw invalid;
       final columns = await _db.rawQuery('PRAGMA table_info($table)');
       final keys = <Object?>{};
@@ -140,6 +142,8 @@ class BackupService {
         }
         if (row['category_id'] != null && !categoryIds.contains(row['category_id'])) throw invalid;
         switch (table) {
+          case 'cash_movements':
+            if (!CashRepository.valid(row)) throw invalid;
           case 'categories':
             if ((row['name'] as String).trim().isEmpty) throw invalid;
             categoryIds.add(row['id'] as int);
@@ -176,12 +180,14 @@ class BackupService {
     return LedgerBackup._(data, budget, first, last);
   }
 
-  Future<void> _replace(Transaction txn, LedgerBackup backup) async {
+  Future<void> _replace(Transaction txn, LedgerBackup backup, {bool syncing = false}) async {
     final batch = txn.batch();
     for (final table in _tables.reversed) {
+      if (syncing && table == 'cash_movements') continue;
       batch.delete(table);
     }
     for (final table in _tables) {
+      if (syncing && table == 'cash_movements') continue;
       for (final row in backup._data[table]!) {
         batch.insert(table, row);
       }
@@ -202,7 +208,7 @@ class BackupService {
         await commitVersions(txn);
         if (merged == null) return;
         await _writeSnapshot(beforeSync, expected);
-        await _replace(txn, merged);
+        await _replace(txn, merged, syncing: true);
         touched = true;
         await state.settingsStore.saveBudget(merged._budget);
       });

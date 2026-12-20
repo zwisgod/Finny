@@ -175,6 +175,7 @@ Map<String, dynamic> materializeLedger(
   final categories = <String, int>{};
   final output = <String, dynamic>{
     'format': 'finny-2',
+    if (original.containsKey('cash_movements')) 'cash_movements': original['cash_movements'],
     'budget': {for (final key in _columns['p']!.keys) key: records['p:budget']![key]},
   };
   final created = DateTime.now().millisecondsSinceEpoch;

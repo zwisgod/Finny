@@ -2,7 +2,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// 数据库结构与默认数据。
 class FinnyDatabase {
-  static const version = 3;
+  static const version = 4;
 
   static Future<Database> open(DatabaseFactory factory, String path) {
     return factory.openDatabase(
@@ -14,6 +14,7 @@ class FinnyDatabase {
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) await _migrate1to2(db);
           if (oldVersion < 3) await _migrate2to3(db);
+          if (oldVersion < 4) await _migrate3to4(db);
         },
       ),
     );
@@ -71,6 +72,23 @@ class FinnyDatabase {
     }
     await batch.commit(noResult: true);
     await _migrate2to3(db);
+    await _migrate3to4(db);
+  }
+
+  // 通过稳定的 sync_id 关联原支出，跨设备合并时本地自增主键可能改变。
+  static Future<void> _migrate3to4(Database db) async {
+    await db.execute('''
+      CREATE TABLE cash_movements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL CHECK(kind IN ('income','refund','transfer','opening','assign')),
+        account TEXT NOT NULL,
+        target TEXT NOT NULL,
+        amount INTEGER NOT NULL CHECK(amount >= 0),
+        occurred_at INTEGER NOT NULL,
+        original TEXT NOT NULL,
+        note TEXT NOT NULL
+      )''');
+    await db.execute('CREATE INDEX cash_original ON cash_movements(original, kind)');
   }
 
   // 保留所有本地整数主键和外键。跨设备身份与本地自增序号独立。

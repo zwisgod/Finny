@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 
 import 'package:finny/data/database.dart';
+import 'package:finny/data/cash_repository.dart';
 import 'package:finny/data/repository.dart';
 import 'package:finny/services/backup_service.dart';
 import 'package:finny/services/settings_store.dart';
@@ -57,6 +58,13 @@ void main() {
   tearDown(() async {
     state.dispose();
     await db.close();
+  });
+
+  test('本机账户不上传，合并远端账单后仍保留', () async {
+    await CashRepository(db).add(kind: 'income', account: '私人账户', amount: 1500, time: DateTime(2026, 12, 1));
+    final local = jsonDecode(utf8.decode(await backup.export())) as Map<String, dynamic>;
+    expect(projectLedger(local), records);
+    expect(materializeLedger(local, records)['cash_movements'], local['cash_movements']);
   });
 
   test('真实备份双向转换保持顺序、关联与本机字段，预置记录能识别改动', () async {

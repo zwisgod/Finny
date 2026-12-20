@@ -13,6 +13,7 @@ import 'budget_page.dart';
 import 'csv_import_page.dart';
 import 'subscription_page.dart';
 import 'sync_page.dart';
+import 'payment_settings.dart';
 import 'theme.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -46,6 +47,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
                   child: Column(children: [
                     _link('月预算', BudgetPage(state: state)),
+                    if (Platform.isAndroid) ...[
+                      const Divider(height: 1),
+                      _link('支付通知记账', PaymentSettings(state: state)),
+                    ],
                     const Divider(height: 1),
                     _link('订阅管理', SubscriptionListPage(state: state)),
                     const Divider(height: 1),

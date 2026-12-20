@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:finny/data/database.dart';
+import 'package:finny/data/cash_repository.dart';
 import 'package:finny/data/models.dart';
 import 'package:finny/data/repository.dart';
 import 'package:finny/data/subscription_model.dart';
@@ -93,6 +94,8 @@ void main() {
   }
 
   test('两端离线新增、反复同步、删除和预算变化均能合并，预览不写入', () async {
+    final cash = CashRepository(phone.repo.db);
+    await cash.add(kind: 'income', account: '微信', amount: 3600, time: phone.clock());
     await save(phone, '午饭');
     await save(desktop, '咖啡');
     await phone.setBudget(80000);
@@ -117,6 +120,8 @@ void main() {
     await sync(b);
     await sync(a);
     expect(phone.txns.single.note, '咖啡');
+    expect((await cash.read(phone.currentPeriod)).totals.income, 3600);
+    expect((await CashRepository(desktop.repo.db).read(desktop.currentPeriod)).totals.income, 0);
     expect(BackupService(phone).beforeSync.existsSync(), isTrue);
   });
 

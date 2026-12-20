@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kReleaseMode;
@@ -9,8 +10,11 @@ import '../core/entry_parser.dart';
 import '../core/money.dart';
 import '../core/period.dart';
 import '../data/models.dart';
+import '../data/cash_repository.dart';
 import '../state/app_state.dart';
+import '../services/payment_inbox.dart';
 import 'budget_page.dart';
+import 'cash_page.dart';
 import 'entry_sheet.dart';
 import 'ledger_composer.dart';
 import 'settings_page.dart';
@@ -43,11 +47,47 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _refresh, onPause: state.sync.pause);
     state.sync.start();
+    if (Platform.isAndroid) {
+      PaymentInbox.channel.setMethodCallHandler((call) async {
+        if (call.method == 'changed') await _receivePayments();
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _receivePayments());
+    }
+  }
+
+  bool _receiving = false, _again = false;
+  int _lastPending = 0;
+  Future<void> _receivePayments() async {
+    if (!mounted || !Platform.isAndroid) return;
+    if (_receiving) {
+      _again = true;
+      return;
+    }
+    _receiving = true;
+    try {
+      do {
+        _again = false;
+        final batch = await PaymentInbox.pending();
+        if (batch.isEmpty || !mounted) continue;
+        final count = await PaymentInbox(state.repo.db).drain(batch);
+        if (!mounted) return;
+        await state.reload();
+        if (mounted && count > 0 && count != _lastPending) {
+          showSnack(context, '有 $count 笔可能重复，请到设置中的支付通知记账核对');
+        }
+        _lastPending = count;
+      } while (_again && mounted);
+    } catch (_) {
+      if (mounted) showSnack(context, '支付通知处理未完成，下次打开时重试');
+    } finally {
+      _receiving = false;
+    }
   }
 
   Future<void> _refresh() async {
     try {
       await state.refreshSubscriptions();
+      await _receivePayments();
       state.sync.resume();
     } catch (_) {
       if (mounted) showSnack(context, '订阅刷新失败，请重新打开应用核对');
@@ -56,6 +96,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    if (Platform.isAndroid) PaymentInbox.channel.setMethodCallHandler(null);
     _lifecycle.dispose();
     state.sync.pause();
     _input.dispose();
@@ -198,6 +239,7 @@ class _HomePageState extends State<HomePage> {
                 label: Text(state.selectedPeriod.label),
               ),
               const Spacer(),
+              _cashButton(),
               TextButton.icon(
                 onPressed: () => _open(SubscriptionListPage(state: state)),
                 icon: const Icon(Icons.event_repeat_outlined, size: 18),
@@ -245,6 +287,13 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _cashButton() => IconButton(
+    tooltip: '收支与账户',
+    icon: const Icon(Icons.account_balance_wallet_outlined),
+    onPressed: () => _open(CashPage(repo: CashRepository(state.repo.db),
+        initial: state.selectedPeriod, now: state.clock, changes: state)),
+  );
+
   Widget _actionRow() => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: Row(children: [
@@ -263,6 +312,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
+          _cashButton(),
           IconButton(
             tooltip: '趋势',
             onPressed: () => _open(TrendsPage(state: state)),

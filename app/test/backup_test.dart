@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:finny/data/database.dart';
+import 'package:finny/data/cash_repository.dart';
 import 'package:finny/data/models.dart';
 import 'package:finny/data/repository.dart';
 import 'package:finny/services/backup_service.dart';
@@ -62,7 +63,19 @@ void main() {
     await temp.delete(recursive: true);
   });
 
-  test('恢复五张表和预算偏好，保留本机 AI 配置及覆盖前账本', () async {
+  test('收支记录随本地备份恢复，旧备份没有账户表时仍可打开', () async {
+    final cash = CashRepository(db);
+    await cash.add(kind: 'income', account: '微信', amount: 4567, time: now);
+    final bytes = await service.export();
+    final old = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+    old.remove('cash_movements');
+    await service.restore(await service.preview(utf8.encode(jsonEncode(old))));
+    expect((await cash.read(state.currentPeriod)).totals.income, 0);
+    await service.restore(await service.preview(bytes));
+    expect((await cash.read(state.currentPeriod)).totals.income, 4567);
+  });
+
+  test('恢复账本和预算偏好，保留本机 AI 配置及覆盖前账本', () async {
     final last = state.currentPeriod.previous;
     await state.setPastBudgets(last, last, 12500, onlyMissing: false);
     final bytes = await service.export();
